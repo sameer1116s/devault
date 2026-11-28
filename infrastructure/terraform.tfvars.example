@@ -1,0 +1,9 @@
+project_name            = "devops-graphql"
+environment             = "dev"
+aws_region              = "us-east-1"
+db_name                 = "appdb"
+db_username             = "appadmin"
+db_instance_class       = "db.t4g.micro"
+enable_rds_read_replica = false
+github_repo             = "your-org/mid-level-devops-assessment"
+alert_email             = "devops-alerts@example.com"

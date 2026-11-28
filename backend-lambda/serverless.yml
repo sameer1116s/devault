@@ -1,0 +1,90 @@
+service: graphql-serverless-backend
+frameworkVersion: '3'
+
+provider:
+  name: aws
+  runtime: nodejs20.x
+  stage: ${opt:stage, 'dev'}
+  region: ${opt:region, 'ap-southeast-2'}
+  memorySize: 256
+  timeout: 15
+  logRetentionInDays: 14
+  tracing:
+    lambda: true
+    apiGateway: true
+  httpApi:
+    cors: true
+  vpc:
+    securityGroupIds:
+      - ${ssm:/devops-assessment/${self:provider.stage}/lambda-sg-id}
+    subnetIds:
+      - ${ssm:/devops-assessment/${self:provider.stage}/private-subnet-1}
+      - ${ssm:/devops-assessment/${self:provider.stage}/private-subnet-2}
+  environment:
+    STAGE: ${self:provider.stage}
+    DB_SECRET_ARN: ${ssm:/devops-assessment/${self:provider.stage}/db-secret-arn}
+    PRIVATE_GRAPHQL_URL: ${ssm:/devops-assessment/${self:provider.stage}/private-graphql-url}
+    WEBSOCKET_ENDPOINT: !Sub 'https://${WebsocketsApi}.execute-api.${AWS::Region}.amazonaws.com/${self:provider.stage}'
+  iam:
+    role:
+      statements:
+        - Effect: Allow
+          Action:
+            - secretsmanager:GetSecretValue
+          Resource:
+            - ${ssm:/devops-assessment/${self:provider.stage}/db-secret-arn}
+        - Effect: Allow
+          Action:
+            - execute-api:ManageConnections
+          Resource:
+            - !Sub 'arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${WebsocketsApi}/*'
+        - Effect: Allow
+          Action:
+            - ec2:CreateNetworkInterface
+            - ec2:DescribeNetworkInterfaces
+            - ec2:DeleteNetworkInterface
+          Resource: '*'
+
+functions:
+  graphqlQuery:
+    handler: dist/handlers/query.handler
+    events:
+      - httpApi:
+          path: /graphql
+          method: GET
+      - httpApi:
+          path: /graphql
+          method: POST
+
+  graphqlMutation:
+    handler: dist/handlers/mutation.handler
+    events:
+      - httpApi:
+          path: /graphql/mutate
+          method: POST
+
+  wsConnect:
+    handler: dist/handlers/subscription.connectHandler
+    events:
+      - websocket:
+          route: $connect
+
+  wsDisconnect:
+    handler: dist/handlers/subscription.disconnectHandler
+    events:
+      - websocket:
+          route: $disconnect
+
+  wsSubscribe:
+    handler: dist/handlers/subscription.subscribeHandler
+    events:
+      - websocket:
+          route: subscribe
+
+package:
+  patterns:
+    - 'dist/**'
+    - '!src/**'
+    - '!node_modules/**'
+    - '!package.json'
+    - '!package-lock.json'
